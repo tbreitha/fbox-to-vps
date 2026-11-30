@@ -43,6 +43,11 @@ LAN_SUBNET=192.168.178.0/24
 # Selbstheilung: Neustart nach so vielen Sekunden ohne Handshake (0 = aus; die FRITZ!Box baut neu auf)
 #HEAL_AFTER=0
 
+# --- Umstieg von einer früheren Installation ------------------------------
+# Kennung für die Schlüsselableitung. Nur ändern, wenn eine bestehende FRITZ!Box-Verbindung
+# weiterlaufen soll, deren VPS-Schlüssel mit einer anderen Kennung abgeleitet wurde.
+#FBOX_KEY_SALT=fbox-to-vps
+
 # --- Ablage -----------------------------------------------------------------
 # Ordner für Paket-Cache und Status (absolut)
 #FBOX_DATA=/docker/fbox-to-vps

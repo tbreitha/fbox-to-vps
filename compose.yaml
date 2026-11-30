@@ -1,4 +1,4 @@
-# fbox-to-vps V1.0 – VPS empfängt den WireGuard-Tunnel einer FRITZ!Box · Werte in .env
+# fbox-to-vps V1.1 – VPS empfängt den WireGuard-Tunnel einer FRITZ!Box · Werte in .env
 # Start: docker compose up -d   |   Log: docker logs -f fbox-to-vps
 services:
   fbox-to-vps:
@@ -36,6 +36,7 @@ services:
       HEAL_AFTER: "${HEAL_AFTER:-0}"
       WAN_IF: "${WAN_IF:-}"
       FBOX_INTERFACE: "${FBOX_INTERFACE:-fbox0}"
+      FBOX_KEY_SALT: "${FBOX_KEY_SALT:-fbox-to-vps}"
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -67,7 +68,7 @@ services:
           apk add --no-network iptables-legacy >/dev/null 2>&1 || apk add iptables-legacy >/dev/null 2>&1 || true
         fi
 
-        VERSION="1.0"
+        VERSION="1.1"
         IF="$${FBOX_INTERFACE:-fbox0}"
         NET="$${TUNNEL_NET:-10.13.37}"
         PORT="$${FBOX_PORT:-55820}"
@@ -84,7 +85,9 @@ services:
         # --- Schlüssel des VPS aus dem Geheimnis ableiten -----------------------------
         none "$${TUNNEL_SECRET:-}" && die "TUNNEL_SECRET fehlt."
         [ "$${#TUNNEL_SECRET}" -ge 20 ] || die "TUNNEL_SECRET ist zu kurz (mindestens 20 Zeichen)."
-        MY_PRIV="$$(printf '%s' "fbox-to-vps:vps:$$TUNNEL_SECRET" | openssl dgst -sha256 -binary | base64)"
+        # FBOX_KEY_SALT nur ändern, um den Schlüssel einer früheren Installation zu übernehmen
+        SALT="$${FBOX_KEY_SALT:-fbox-to-vps}"
+        MY_PRIV="$$(printf '%s' "$$SALT:vps:$$TUNNEL_SECRET" | openssl dgst -sha256 -binary | base64)"
         MY_PUB="$$(printf '%s' "$$MY_PRIV" | wg pubkey)"
         log "Öffentlicher Schlüssel dieses VPS (in der FRITZ!Box eintragen): $$MY_PUB"
 

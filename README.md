@@ -102,9 +102,18 @@ Alle Einstellungen stehen in der `.env` – die `compose.yaml` muss nicht angepa
 | `WAN_IF` | Internet-Interface des VPS, leer = automatisch |
 | `FBOX_INTERFACE` | Name des Tunnel-Interfaces (Standard `fbox0`) |
 | `FBOX_DATA` | Ordner für Paket-Cache und Status (Standard `/docker/fbox-to-vps`) |
+| `FBOX_KEY_SALT` | Kennung der Schlüsselableitung (Standard `fbox-to-vps`) – nur für den Umstieg, siehe unten |
 
 TCP-Port 22 und der Tunnel-Port selbst werden nie weitergeleitet. Den aktuellen Zustand zeigt
 `FBOX_DATA/data/status.txt` (ohne Schlüssel).
+
+## Umstieg von einer bestehenden Installation
+
+Läuft schon ein Tunnel, dessen VPS-Schlüssel nach demselben Verfahren aus einem Geheimnis abgeleitet wurde, kann
+die FRITZ!Box-Verbindung unverändert bleiben: dasselbe `TUNNEL_SECRET` verwenden und in `FBOX_KEY_SALT` die
+Kennung der früheren Installation eintragen. Der Container zeigt beim Start den öffentlichen Schlüssel – er muss mit
+dem in der FRITZ!Box eingetragenen übereinstimmen. Interface-Name (`FBOX_INTERFACE`) und Datenordner (`FBOX_DATA`)
+lassen sich ebenfalls auf die alten Werte setzen, falls andere Dienste davon abhängen.
 
 ## Fehlersuche
 
