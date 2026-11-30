@@ -1,0 +1,48 @@
+# fbox-to-vps – Einstellungen
+# Kopieren nach .env (cp einstellungen.beispiel .env) und Werte eintragen. Die .env niemals veröffentlichen.
+# Leere bzw. auskommentierte Werte = Vorgabe aus compose.yaml.
+
+# --- Pflicht ---------------------------------------------------------------
+# Geheimnis, aus dem der Schlüssel des VPS abgeleitet wird (mindestens 20 Zeichen).
+# Erzeugen z. B. mit:  openssl rand -hex 32   (weitere Wege: README, „Geheimnis erzeugen“)
+TUNNEL_SECRET=
+
+# --- Von der FRITZ!Box (nach dem Anlegen der Verbindung) ---------------------
+# Leer lassen für den ersten Start: der Container zeigt dann den öffentlichen Schlüssel
+# des VPS im Log und wartet (Einrichtungsmodus).
+# PublicKey aus der Einstellungsdatei, die die FRITZ!Box für die Gegenstelle anzeigt
+FBOX_PUBKEY=
+# PresharedKey aus derselben Datei (die FRITZ!Box erzeugt immer einen)
+FBOX_PSK=
+
+# --- Tunnel ----------------------------------------------------------------
+# UDP-Port, auf dem der VPS lauscht (in der Firewall des VPS freigeben)
+FBOX_PORT=55820
+# Tunnelnetz, die ersten drei Zahlen (VPS bekommt .1) – in der FRITZ!Box als Netz der Gegenstelle eintragen
+TUNNEL_NET=10.13.37
+# Name des Tunnel-Interfaces
+#FBOX_INTERFACE=fbox0
+
+# --- Heimnetz ---------------------------------------------------------------
+# Heimnetz hinter der FRITZ!Box (in der FRITZ!Box unter „Heimnetz“ zu sehen)
+LAN_SUBNET=192.168.178.0/24
+
+# --- Internet-Seite ---------------------------------------------------------
+# Internet-Interface des VPS – leer = automatisch erkennen
+#WAN_IF=
+
+# --- Portweiterleitung VPS -> FRITZ!Box (optional) ---------------------------
+# Ports, die der VPS direkt durch den Tunnel weiterleitet, z. B. 80,443  ("-" = aus,
+# z. B. wenn ein Reverse-Proxy auf dem VPS die Dienste im Heimnetz anspricht). TCP 22 wird nie weitergeleitet.
+#FORWARD_TCP_PORTS=-
+#FORWARD_UDP_PORTS=-
+# true = Ports auch dann weiterleiten, wenn sie auf dem VPS schon belegt sind
+#FORCE_PORTS=false
+
+# --- Verbindung -------------------------------------------------------------
+# Selbstheilung: Neustart nach so vielen Sekunden ohne Handshake (0 = aus; die FRITZ!Box baut neu auf)
+#HEAL_AFTER=0
+
+# --- Ablage -----------------------------------------------------------------
+# Ordner für Paket-Cache und Status (absolut)
+#FBOX_DATA=/docker/fbox-to-vps

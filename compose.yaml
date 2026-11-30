@@ -1,0 +1,226 @@
+# fbox-to-vps V1.0 – VPS empfängt den WireGuard-Tunnel einer FRITZ!Box · Werte in .env
+# Start: docker compose up -d   |   Log: docker logs -f fbox-to-vps
+services:
+  fbox-to-vps:
+    image: alpine:3.22
+    container_name: fbox-to-vps
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    volumes:
+      - /lib/modules:/lib/modules:ro
+      - ${FBOX_DATA:-/docker/fbox-to-vps}/apk-cache:/var/cache/apk
+      - ${FBOX_DATA:-/docker/fbox-to-vps}/data:/data
+    restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          h=$$(wg show $${FBOX_INTERFACE:-fbox0} latest-handshakes 2>/dev/null | awk '{print $$2}'); [ -n "$$h" ] && [ "$$h" -gt 0 ] && [ $$(( $$(date +%s) - h )) -lt 180 ]
+      interval: 60s
+      timeout: 5s
+      start_period: 90s
+    environment:
+      # Alle Werte kommen aus der .env (Vorlage: einstellungen.beispiel); rechts steht jeweils die Vorgabe.
+      TUNNEL_SECRET: "${TUNNEL_SECRET:?TUNNEL_SECRET fehlt in .env}"
+      FBOX_PUBKEY: "${FBOX_PUBKEY:-}"
+      FBOX_PSK: "${FBOX_PSK:-}"
+      FBOX_PORT: "${FBOX_PORT:-55820}"
+      TUNNEL_NET: "${TUNNEL_NET:-10.13.37}"
+      LAN_SUBNET: "${LAN_SUBNET:-192.168.178.0/24}"
+      FORWARD_TCP_PORTS: "${FORWARD_TCP_PORTS:--}"
+      FORWARD_UDP_PORTS: "${FORWARD_UDP_PORTS:--}"
+      FORCE_PORTS: "${FORCE_PORTS:-false}"
+      HEAL_AFTER: "${HEAL_AFTER:-0}"
+      WAN_IF: "${WAN_IF:-}"
+      FBOX_INTERFACE: "${FBOX_INTERFACE:-fbox0}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        #!/bin/sh
+        # =============================================================================
+        #  fbox-to-vps – der VPS nimmt den WireGuard-Tunnel einer FRITZ!Box an
+        #  (FRITZ!Box: „Netzwerke koppeln“, sie wählt sich beim VPS ein – auch hinter CGNAT).
+        #  Der Schlüssel des VPS wird aus TUNNEL_SECRET abgeleitet; den öffentlichen
+        #  Schlüssel schreibt der Container beim Start ins Log (für die FRITZ!Box).
+        # =============================================================================
+        set -eu
+        # Pakete: bei normalem Restart schon vorhanden, sonst zuerst offline aus dem Cache, erst dann online
+        mkdir -p /var/cache/apk && ln -sfn /var/cache/apk /etc/apk/cache
+        PKGS="wireguard-tools-wg iptables iproute2 openssl kmod"
+        if command -v wg >/dev/null 2>&1 && command -v iptables >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && ip -V >/dev/null 2>&1; then
+          echo "fbox-to-vps: Pakete bereits vorhanden, keine Installation" >&2
+        else
+          echo "fbox-to-vps: installiere Pakete ..." >&2
+          # shellcheck disable=SC2086
+          if apk add --no-network $$PKGS >/dev/null 2>&1; then
+            echo "fbox-to-vps: Pakete aus dem Cache installiert (ohne Download)" >&2
+          else
+            # shellcheck disable=SC2086
+            until apk add $$PKGS >&2; do
+              echo "apk add fehlgeschlagen, neuer Versuch in 10 s ..." >&2; sleep 10
+            done
+            echo "fbox-to-vps: Pakete online installiert" >&2
+          fi
+          apk add --no-network iptables-legacy >/dev/null 2>&1 || apk add iptables-legacy >/dev/null 2>&1 || true
+        fi
+
+        VERSION="1.0"
+        IF="$${FBOX_INTERFACE:-fbox0}"
+        NET="$${TUNNEL_NET:-10.13.37}"
+        PORT="$${FBOX_PORT:-55820}"
+        HEAL="$${HEAL_AFTER:-0}"
+        case "$$HEAL" in *[!0-9]*) echo "HEAL_AFTER muss eine Zahl sein" >&2; exit 1 ;; esac
+        TAG="fbox-to-vps"
+
+        log() { echo "$$(date '+%Y-%m-%d %H:%M:%S') [fbox-to-vps] $$*" >&2; }
+        die() { log "FEHLER: $$*"; exit 1; }
+        none() { case "$${1:-}" in ""|-|none) return 0 ;; esac; return 1; }
+
+        log "fbox-to-vps V$$VERSION startet"
+
+        # --- Schlüssel des VPS aus dem Geheimnis ableiten -----------------------------
+        none "$${TUNNEL_SECRET:-}" && die "TUNNEL_SECRET fehlt."
+        [ "$${#TUNNEL_SECRET}" -ge 20 ] || die "TUNNEL_SECRET ist zu kurz (mindestens 20 Zeichen)."
+        MY_PRIV="$$(printf '%s' "fbox-to-vps:vps:$$TUNNEL_SECRET" | openssl dgst -sha256 -binary | base64)"
+        MY_PUB="$$(printf '%s' "$$MY_PRIV" | wg pubkey)"
+        log "Öffentlicher Schlüssel dieses VPS (in der FRITZ!Box eintragen): $$MY_PUB"
+
+        # --- Einrichtungsmodus: Schlüssel der FRITZ!Box fehlt noch ----------------------
+        if none "$${FBOX_PUBKEY:-}"; then
+          log "FBOX_PUBKEY ist noch leer – Einrichtungsmodus, es wird kein Tunnel aufgebaut."
+          log "1) In der FRITZ!Box: Internet > Freigaben > VPN (WireGuard) > Verbindung hinzufügen > Netzwerke koppeln."
+          log "   Gegenstelle: $${WAN_IP:-<öffentliche IP des VPS>}:$$PORT, öffentlicher Schlüssel: siehe oben, Netz der Gegenstelle: $$NET.0/24"
+          log "2) Aus der von der FRITZ!Box angezeigten Einstellungsdatei PublicKey -> FBOX_PUBKEY, PresharedKey -> FBOX_PSK in die .env übernehmen."
+          log "3) Container neu starten: docker compose up -d --force-recreate"
+          while :; do sleep 3600; done
+        fi
+        PEER_PUB="$$FBOX_PUBKEY"
+        PSK_LINE=""; none "$${FBOX_PSK:-}" || PSK_LINE="PresharedKey = $$FBOX_PSK"
+
+        # --- iptables-Backend des Hosts erkennen (legacy oder nft) -------------------
+        IPT="iptables"
+        n_nft=$$(iptables-save 2>/dev/null | grep -c '^-' || true)
+        n_leg=$$(iptables-legacy-save 2>/dev/null | grep -c '^-' || true)
+        [ "$${n_leg:-0}" -gt "$${n_nft:-0}" ] && IPT="iptables-legacy"
+        log "iptables-Backend: $$IPT"
+
+        # --- IP-Forwarding prüfen -----------------------------------------------------
+        if [ "$$(cat /proc/sys/net/ipv4/ip_forward)" != "1" ]; then
+          echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || \
+            log "WARNUNG: net.ipv4.ip_forward ist 0 auf dem Host. Routing funktioniert erst nach 'sysctl -w net.ipv4.ip_forward=1'."
+        fi
+
+        TCP=""; none "$${FORWARD_TCP_PORTS:-}" || TCP="$$FORWARD_TCP_PORTS"
+        UDP=""; none "$${FORWARD_UDP_PORTS:-}" || UDP="$$FORWARD_UDP_PORTS"
+        LAN=""; none "$${LAN_SUBNET:-}"        || LAN="$$LAN_SUBNET"
+
+        DEF_IF="$$(ip route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($$i=="dev"){print $$(i+1); exit}}')"
+        MY_IP="$$NET.1"; PEER_IP="$$NET.2"
+        WAN="$${WAN_IF:-$$DEF_IF}"; [ -n "$$WAN" ] || die "Externes Interface nicht erkannt, WAN_IF setzen."
+        ALLOWED="$$PEER_IP/32"; [ -n "$$LAN" ] && ALLOWED="$$ALLOWED, $$LAN"
+
+        # Ports, auf denen am VPS schon etwas lauscht, überspringen
+        filter_ports() { # $$1=proto $$2=liste
+          out=""; old_ifs="$$IFS"; IFS=','
+          for p in $$2; do
+            case "$$p" in *[!0-9]*) out="$$out,$$p"; continue ;; esac
+            if [ "$$1" = tcp ] && [ "$$p" = "22" ]; then log "WARNUNG: TCP 22 wird nicht weitergeleitet (SSH des VPS)."; continue; fi
+            if [ "$$1" = udp ] && [ "$$p" = "$$PORT" ]; then log "WARNUNG: UDP $$PORT ist der Tunnel-Port, übersprungen."; continue; fi
+            if [ "$${FORCE_PORTS:-false}" != "true" ] && netstat -ln"$$(echo "$$1" | cut -c1)" 2>/dev/null | awk '{print $$4}' | grep -qE "[:.]$$p\$$"; then
+              log "WARNUNG: $$1/$$p ist auf dem VPS belegt und wird NICHT weitergeleitet (FORCE_PORTS=true erzwingt es)."
+              continue
+            fi
+            out="$$out,$$p"
+          done
+          IFS="$$old_ifs"; echo "$${out#,}"
+        }
+        [ -n "$$TCP" ] && TCP="$$(filter_ports tcp "$$TCP")"
+        [ -n "$$UDP" ] && UDP="$$(filter_ports udp "$$UDP")"
+
+        # --- Firewall-Regeln (table|chain|regel) -------------------------------------
+        rules() {
+          echo "filter|FORWARD|-i $$IF -j ACCEPT"
+          echo "filter|FORWARD|-o $$IF -j ACCEPT"
+          # MSS-Clamping an die Pfad-MTU, verhindert hängende TCP-Verbindungen
+          echo "mangle|FORWARD|-o $$IF -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
+          echo "mangle|FORWARD|-i $$IF -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
+          echo "nat|POSTROUTING|-s $$NET.0/24 -o $$WAN -j MASQUERADE"
+          [ -n "$$TCP" ] && echo "nat|PREROUTING|-i $$WAN -p tcp -m multiport --dports $$TCP -j DNAT --to-destination $$PEER_IP"
+          [ -n "$$UDP" ] && echo "nat|PREROUTING|-i $$WAN -p udp -m multiport --dports $$UDP -j DNAT --to-destination $$PEER_IP"
+          # alles, was in den Tunnel geht (auch aus Docker-Netzen), als $$NET.1 maskieren
+          echo "nat|POSTROUTING|-o $$IF -j MASQUERADE"
+          return 0
+        }
+        rules_add() { rules | while IFS='|' read -r t c r; do
+          # shellcheck disable=SC2086
+          $$IPT -t "$$t" -I "$$c" -m comment --comment "$$TAG" $$r || log "WARNUNG: Regel fehlgeschlagen: -t $$t $$c $$r"
+        done; }
+        rules_del() { rules | while IFS='|' read -r t c r; do
+          # shellcheck disable=SC2086
+          while $$IPT -t "$$t" -D "$$c" -m comment --comment "$$TAG" $$r 2>/dev/null; do :; done
+        done; }
+
+        cleanup() {
+          trap '' TERM INT
+          log "Stoppe Tunnel, entferne Regeln und Interface"
+          rules_del
+          ip link del "$$IF" 2>/dev/null || true
+          exit 0
+        }
+
+        # --- Interface aufbauen ------------------------------------------------------
+        ip link del "$$IF" 2>/dev/null || true
+        rules_del
+        modprobe wireguard 2>/dev/null || true
+        ip link add "$$IF" type wireguard || die "WireGuard-Interface nicht anlegbar. Kernel-Modul 'wireguard' auf dem Host vorhanden?"
+
+        CONF="$$(mktemp)"; chmod 600 "$$CONF"
+        cat > "$$CONF" <<EOF
+        [Interface]
+        PrivateKey = $$MY_PRIV
+        ListenPort = $$PORT
+
+        [Peer]
+        PublicKey = $$PEER_PUB
+        $$PSK_LINE
+        AllowedIPs = $$ALLOWED
+        EOF
+        wg setconf "$$IF" "$$CONF" || { rm -f "$$CONF"; ip link del "$$IF"; die "wg setconf fehlgeschlagen (FBOX_PUBKEY / FBOX_PSK gültig?)."; }
+        rm -f "$$CONF"
+        mkdir -p /data && chmod 700 /data
+
+        ip addr add "$$MY_IP/24" dev "$$IF"
+        ip link set "$$IF" up
+        [ -n "$$LAN" ] && ip route replace "$$LAN" dev "$$IF"
+
+        trap cleanup TERM INT
+        rules_add
+
+        log "Tunnel $$IF aktiv: $$MY_IP <-> FRITZ!Box ($$PEER_IP)$$( [ -n "$$PSK_LINE" ] && echo ', mit Preshared-Key')"
+        log "Lauscht auf UDP $$PORT (Interface $$WAN)"
+        if [ -n "$$TCP$$UDP" ]; then log "Weiterleitung $${TCP:+TCP $$TCP }$${UDP:+UDP $$UDP }-> $$PEER_IP"; else log "Keine Ports werden weitergeleitet."; fi
+        [ -n "$$LAN" ] && log "Route ins Heimnetz hinter der FRITZ!Box: $$LAN"
+
+        # --- Handshake beobachten ----------------------------------------------------
+        state=""; down_since="$$(date +%s)"
+        [ "$$HEAL" -gt 0 ] && log "Selbstheilung aktiv: Neustart nach $$HEAL s ohne Handshake"
+        while :; do
+          h="$$(wg show "$$IF" latest-handshakes 2>/dev/null | awk '{print $$2}')"
+          if [ -n "$$h" ] && [ "$$h" -gt 0 ] && [ $$(( $$(date +%s) - h )) -lt 180 ]; then new="up"; down_since="$$(date +%s)"; else new="down"; fi
+          if [ "$$new" != "$$state" ]; then
+            [ "$$new" = "up" ] && log "Verbindung zur FRITZ!Box steht (Handshake ok)" || log "Warte auf Handshake der FRITZ!Box ..."
+            state="$$new"
+          fi
+          { echo "Stand: $$(date '+%Y-%m-%d %H:%M:%S')  Verbindung: $$new"; echo; wg show "$$IF" | grep -v -i 'preshared key'; } > /data/status.txt 2>&1 || true
+          if [ "$$HEAL" -gt 0 ] && [ "$$new" = "down" ] && [ $$(( $$(date +%s) - down_since )) -ge "$$HEAL" ]; then
+            log "Seit $$HEAL s kein Handshake, beende Container für Neustart durch Docker"
+            trap '' TERM INT
+            rules_del
+            ip link del "$$IF" 2>/dev/null || true
+            exit 1
+          fi
+          sleep 30 & wait $$!
+        done
