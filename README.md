@@ -113,6 +113,10 @@ TCP-Port 22 und der Tunnel-Port selbst werden nie weitergeleitet. Den aktuellen 
   in der FRITZ!Box? Stimmen `FBOX_PUBKEY` und `FBOX_PSK`?
 - **Heimnetz nicht erreichbar, Tunnel steht:** `LAN_SUBNET` prüfen; in der FRITZ!Box muss das Tunnelnetz als Netz
   der Gegenstelle eingetragen sein.
+- **Container startet ständig neu mit „syntax error: unexpected end of file“:** Der Container wurde über
+  **Portainer** (o. ä.) mit „Recreate“ bzw. „Duplicate/Edit“ neu erstellt. Dabei zerlegt Portainer den mehrzeiligen
+  Startbefehl und entfernt die Anführungszeichen. Abhilfe: nur mit `docker compose up -d --force-recreate`
+  neu erstellen (bzw. den Stack in Portainer/Komodo als Ganzes neu deployen).
 - **„net.ipv4.ip_forward ist 0“:** auf dem VPS `sysctl -w net.ipv4.ip_forward=1` (dauerhaft in `/etc/sysctl.conf`).
 
 ## Sicherheit
