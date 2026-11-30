@@ -50,6 +50,8 @@ UDP-Port `FBOX_PORT` (Standard 55820) in der Firewall des VPS freigegeben. FRITZ
    - Öffentlicher Schlüssel der Gegenstelle: der Schlüssel aus dem Log (Schritt 2)
    - Netz der Gegenstelle: das Tunnelnetz, Standard **`10.13.37.0/24`**
 
+   Schritt für Schritt mit Bildern: siehe [Der FRITZ!Box-Assistent in Bildern](#der-fritzbox-assistent-in-bildern).
+
    Die FRITZ!Box erzeugt dabei ihren eigenen Schlüssel und einen Preshared-Key und zeigt eine
    Einstellungsdatei für die Gegenstelle an (zum Herunterladen). Daraus brauchst du nur zwei Werte aus dem
    Abschnitt `[Peer]`:
@@ -67,6 +69,54 @@ UDP-Port `FBOX_PORT` (Standard 55820) in der Firewall des VPS freigegeben. FRITZ
 
 Der VPS erreicht das Heimnetz jetzt direkt (z. B. `192.168.178.10`), Anfragen erscheinen dort mit der
 Tunneladresse des VPS (`10.13.37.1`).
+
+## Der FRITZ!Box-Assistent in Bildern
+
+*Internet → Freigaben → VPN (WireGuard) → WireGuard-Verbindung hinzufügen* (FRITZ!OS 8.x):
+
+1. **Netzwerke koppeln** wählen.
+
+   ![Art der Verbindung: Netzwerke koppeln](bilder/fritzbox/01.png)
+
+2. Ist die Verbindung auf der Gegenstelle bereits eingerichtet? **Nein** – der VPS hat noch keine Einstellungsdatei.
+
+   ![Gegenstelle bereits eingerichtet: Nein](bilder/fritzbox/02.png)
+
+3. Gleichzeitig zu einer bestehenden WireGuard-Verbindung nutzen? **Ja** – so bleiben andere Verbindungen der
+   FRITZ!Box parallel aktiv.
+
+   ![Gleichzeitig nutzen: Ja](bilder/fritzbox/03.png)
+
+4. Einstellungen der Gegenstelle: **Manuelle Einstellungen**.
+
+   ![Manuelle Einstellungen](bilder/fritzbox/04.png)
+
+5. Einen Namen vergeben, z. B. **VPS**.
+
+   ![Name der Verbindung](bilder/fritzbox/05.png)
+
+6. DNS-Domains: Vorgabe `fritz.box` übernehmen.
+
+   ![DNS-Domains der Gegenstelle](bilder/fritzbox/06.png)
+
+7. **Öffentlicher Schlüssel:** der Schlüssel aus dem Log des Containers (Einrichtungsmodus, Schritt 2 oben).
+   **Internetadresse:** öffentliche IP oder DNS-Name des VPS mit Port, z. B. `203.0.113.10:55820`.
+
+   ![Öffentlicher Schlüssel und Internetadresse](bilder/fritzbox/07.png)
+
+8. Entferntes IPv4-Netzwerk: das Tunnelnetz **`10.13.37.0`**, Subnetzmaske **`255.255.255.0`**. IPv6 leer lassen.
+
+   ![IP-Einstellungen der Verbindung](bilder/fritzbox/08.png)
+
+9. Erweiterte Einstellungen nach Bedarf (NetBIOS z. B. für Windows-Freigaben) und **Fertigstellen**.
+   Danach die angebotene Einstellungsdatei herunterladen und `PublicKey` / `PresharedKey` wie oben beschrieben
+   in die `.env` übernehmen.
+
+   ![Erweiterte Einstellungen](bilder/fritzbox/09.png)
+
+10. Nach dem Neustart des Containers erscheint die Verbindung unter *WireGuard-Netzwerkverbindung* mit grünem Punkt.
+
+    ![Aktive Verbindung in der Übersicht](bilder/fritzbox/10.png)
 
 ## Geheimnis (TUNNEL_SECRET) erzeugen
 
