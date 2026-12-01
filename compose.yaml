@@ -23,7 +23,7 @@ services:
       timeout: 5s
       start_period: 90s
     environment:
-      # Alle Werte kommen aus der .env (Vorlage: einstellungen.beispiel); rechts steht jeweils die Vorgabe.
+      # Alle Werte kommen aus der .env (liegt bei, nur ausfüllen); rechts steht jeweils die Vorgabe.
       TUNNEL_SECRET: "${TUNNEL_SECRET:?TUNNEL_SECRET fehlt in .env}"
       FBOX_PUBKEY: "${FBOX_PUBKEY:-}"
       FBOX_PSK: "${FBOX_PSK:-}"

@@ -30,9 +30,8 @@ Heimnetz ── FRITZ!Box (hinter CGNAT) ══ WireGuard „Netzwerke koppeln�
 **Voraussetzungen:** VPS mit öffentlicher IPv4, Docker, Linux-Kernel mit WireGuard (Standard seit 5.6),
 UDP-Port `FBOX_PORT` (Standard 55820) in der Firewall des VPS freigegeben. FRITZ!Box mit FRITZ!OS 7.50 oder neuer.
 
-1. **Geheimnis erzeugen** und Einstellungen anlegen:
+1. **Geheimnis erzeugen** und in die beiliegende `.env` eintragen:
    ```bash
-   cp einstellungen.beispiel .env
    sed -i "s|^TUNNEL_SECRET=.*|TUNNEL_SECRET=$(openssl rand -hex 32)|" .env
    chmod 600 .env
    ```
@@ -135,8 +134,8 @@ Schlüssel (steht im Log) eintragen.
 
 ## Einstellungen
 
-Alle Einstellungen stehen in der `.env` – die `compose.yaml` muss nicht angepasst werden. Die Vorlage
-[`einstellungen.beispiel`](einstellungen.beispiel) enthält jede Einstellung mit Erklärung.
+Alle Einstellungen stehen in der `.env` – die `compose.yaml` muss nicht angepasst werden. Die Datei
+[`.env`](.env) liegt bei und enthält jede Einstellung mit Erklärung.
 
 | Variable | Bedeutung |
 |---|---|
@@ -180,7 +179,9 @@ lassen sich ebenfalls auf die alten Werte setzen, falls andere Dienste davon abh
 
 ## Sicherheit
 
-- Die `.env` enthält das Geheimnis und den Preshared-Key – **nie veröffentlichen** (per `.gitignore` ausgeschlossen).
+- Die `.env` liegt dem Repository bei und wird direkt ausgefüllt. Mit eingetragenen Werten enthält sie das Geheimnis und den Preshared-Key –
+  **nie committen oder pushen**. Tipp: `git update-index --skip-worktree .env` – dann zeigt Git Änderungen an der
+  Datei nicht mehr an und nimmt sie nicht in Commits auf.
 - Der private Schlüssel des VPS wird bei jedem Start aus `TUNNEL_SECRET` abgeleitet und nicht gespeichert.
 
 ## Lizenz
